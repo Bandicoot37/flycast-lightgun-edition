@@ -21,6 +21,9 @@
 #include "cfg/option.h"
 #include "oslib/storage.h"
 #include "stb_image.h"
+#include <array>
+#include <memory>
+#include <string>
 #include <vector>
 #endif
 #ifdef LIBRETRO
