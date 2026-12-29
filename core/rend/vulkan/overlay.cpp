@@ -42,6 +42,7 @@ void VulkanOverlay::Init(QuadPipeline *pipeline)
 	xhairDrawer = std::make_unique<QuadDrawer>();
 	xhairDrawer->Init(pipeline);
 	vmuLastChanged.fill({});
+	customXhairRevisions.fill(0);
 }
 
 void VulkanOverlay::Term()
