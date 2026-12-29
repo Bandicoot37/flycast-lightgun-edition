@@ -934,7 +934,7 @@ static void make_mapping_parent_directories(const std::string& filePath)
 	// make_directory creates one level only, so create each parent in order.
 	for (size_t i = 0; i < parent.size(); ++i)
 	{
-		if (parent[i] != '/' && parent[i] != '\\\\')
+		if (parent[i] != '/' && parent[i] != 92)
 			continue;
 		if (i == 0 || (i == 2 && parent.size() > 1 && parent[1] == ':'))
 			continue;
