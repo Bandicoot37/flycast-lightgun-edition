@@ -609,6 +609,21 @@ std::string GamepadDevice::make_mapping_filename(bool instance, int system, bool
 	std::replace(mapping_file.begin(), mapping_file.end(), '>', '-');
 	mapping_file += ".cfg";
 
+	// Keep every game's controller mapping in its own directory.
+	if (perGame && !settings.content.gameId.empty())
+	{
+		std::string gameFolder = settings.content.gameId;
+		std::replace(gameFolder.begin(), gameFolder.end(), '/', '-');
+		std::replace(gameFolder.begin(), gameFolder.end(), '\\', '-');
+		std::replace(gameFolder.begin(), gameFolder.end(), ':', '-');
+		std::replace(gameFolder.begin(), gameFolder.end(), '?', '-');
+		std::replace(gameFolder.begin(), gameFolder.end(), '*', '-');
+		std::replace(gameFolder.begin(), gameFolder.end(), '|', '-');
+		std::replace(gameFolder.begin(), gameFolder.end(), '"', '-');
+		std::replace(gameFolder.begin(), gameFolder.end(), '<', '-');
+		std::replace(gameFolder.begin(), gameFolder.end(), '>', '-');
+		return "Games/" + gameFolder + "/" + mapping_file;
+	}
 	return mapping_file;
 }
 
@@ -640,19 +655,26 @@ bool GamepadDevice::find_mapping(int system /* = settings.platform.system */)
 			{
 				if (cloneMapping)
 					input_mapper = std::make_shared<InputMapping>(*input_mapper);
-				perGameMapping = perGame;
+				// Even when the first mapping comes from the global default, edits
+				// for a running game must be saved into that game's private folder.
+				perGameMapping = !settings.content.gameId.empty();
 				rumblePower = input_mapper->rumblePower;
 				return true;
 			}
 			if (!perGame)
 				break;
 			perGame = false;
+			// Clone the shared mapping before it becomes this game's editable profile.
+			cloneMapping = true;
 		}
 		if (system == DC_PLATFORM_DREAMCAST)
 			break;
 		system = DC_PLATFORM_DREAMCAST;
 		cloneMapping = true;
 	}
+	// A game with no existing profile still starts from the default mapping,
+	// but the first edit is saved as a per-game mapping.
+	perGameMapping = !settings.content.gameId.empty();
 	return false;
 }
 
