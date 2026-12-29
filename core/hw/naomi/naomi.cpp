@@ -29,6 +29,7 @@
 #include "multiboard.h"
 #include "serialize.h"
 #include "network/output.h"
+#include "lightgun_outputs.h"
 #include "hw/sh4/modules/modules.h"
 #include "oslib/oslib.h"
 #include "printer.h"
@@ -250,6 +251,7 @@ void naomi_reg_Init()
 		if (settings.naomi.multiboard)
 			multiboard = std::make_unique<Multiboard>();
 		networkOutput.reset();
+		lightgun_outputs::reset();
 		atomiswave::reset();
 		midiffb::reset();
 	}
@@ -274,6 +276,7 @@ void naomi_reg_Term()
 	naomi_cart_Close();
 	multiboard.reset();
 	m3comm.reset();
+	lightgun_outputs::term();
 	networkOutput.term();
 	sh4_sched_unregister(dmaSchedId);
 	dmaSchedId = -1;
