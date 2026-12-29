@@ -17,6 +17,12 @@
 #include "osd.h"
 #include "stdclass.h"
 #include <mutex>
+#ifndef LIBRETRO
+#include "cfg/option.h"
+#include "oslib/storage.h"
+#include "stb_image.h"
+#include <vector>
+#endif
 #ifdef LIBRETRO
 #include "vmu_xhair.h"
 #endif
@@ -89,6 +95,84 @@ const u32 *getCrosshairTextureData()
 {
 	return (u32 *)lightgunCrosshairData;
 }
+
+#ifndef LIBRETRO
+const u32 *getCrosshairTextureData(int playerNum, int& width, int& height, u64& revision, bool& custom)
+{
+	struct CrosshairImageCache
+	{
+		std::string path;
+		std::vector<u32> pixels;
+		int width = 16;
+		int height = 16;
+		u64 revision = 0;
+		bool initialized = false;
+		bool custom = false;
+	};
+	static std::array<CrosshairImageCache, 2> cache;
+	static std::mutex cacheMutex;
+	if (playerNum < 0 || playerNum >= (int)cache.size())
+	{
+		width = height = 16;
+		revision = 0;
+		custom = false;
+		return getCrosshairTextureData();
+	}
+
+	std::lock_guard<std::mutex> lock(cacheMutex);
+	CrosshairImageCache& image = cache[playerNum];
+	const std::string path = config::CrosshairImage[playerNum].get();
+	if (!image.initialized || image.path != path)
+	{
+		image.path = path;
+		image.pixels.clear();
+		image.width = image.height = 16;
+		image.custom = false;
+		image.initialized = true;
+		++image.revision;
+		if (!path.empty())
+		{
+			std::unique_ptr<hostfs::File> file(hostfs::storage().openFile(path, "rb"));
+			if (file != nullptr)
+			{
+				const s64 fileSize = file->size();
+				if (fileSize > 0 && fileSize <= 16 * 1024 * 1024)
+				{
+					std::vector<u8> encoded((size_t)fileSize);
+					if (file->read(encoded.data(), 1, encoded.size()) == encoded.size())
+					{
+						int w = 0, h = 0, channels = 0;
+						stbi_set_flip_vertically_on_load_thread(0);
+						u8 *decoded = stbi_load_from_memory(encoded.data(), (int)encoded.size(), &w, &h, &channels, STBI_rgb_alpha);
+						if (decoded != nullptr)
+						{
+							if (w > 0 && h > 0 && w <= 2048 && h <= 2048)
+							{
+								image.width = w;
+								image.height = h;
+								image.pixels.resize((size_t)w * h);
+								memcpy(image.pixels.data(), decoded, image.pixels.size() * sizeof(u32));
+								image.custom = true;
+							}
+							stbi_image_free(decoded);
+						}
+						else
+							WARN_LOG(RENDERER, "Unable to decode custom crosshair PNG for player %d: %s", playerNum + 1, path.c_str());
+					}
+				}
+			}
+			if (!image.custom)
+				WARN_LOG(RENDERER, "Unable to load custom crosshair PNG for player %d: %s", playerNum + 1, path.c_str());
+		}
+	}
+	width = image.width;
+	height = image.height;
+	revision = image.revision;
+	custom = image.custom;
+	return image.custom ? image.pixels.data() : getCrosshairTextureData();
+}
+#endif
+
 
 #ifndef LIBRETRO
 #include "input/mouse.h"
