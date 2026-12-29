@@ -927,7 +927,13 @@ static const char *getKeyName(DreamcastKey key)
 
 static void make_mapping_parent_directories(const std::string& filePath)
 {
-	std::string parent = hostfs::storage().getParentPath(filePath);
+	// Do not use Storage::getParentPath() here: the standard Windows storage
+	// backend returns an empty string when the parent directory does not yet
+	// exist. That made creation of the very first per-game folder impossible.
+	const size_t lastSlash = filePath.find_last_of("/\\\\");
+	if (lastSlash == std::string::npos)
+		return;
+	const std::string parent = filePath.substr(0, lastSlash);
 	if (parent.empty())
 		return;
 
@@ -936,6 +942,7 @@ static void make_mapping_parent_directories(const std::string& filePath)
 	{
 		if (parent[i] != '/' && parent[i] != 92)
 			continue;
+		// Preserve the Windows drive root (for example C:\\).
 		if (i == 0 || (i == 2 && parent.size() > 1 && parent[1] == ':'))
 			continue;
 		make_directory(parent.substr(0, i));
