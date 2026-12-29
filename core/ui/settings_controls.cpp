@@ -881,6 +881,7 @@ static void controller_mapping_popup(const std::shared_ptr<GamepadDevice>& gamep
 	}
 }
 
+#ifndef LIBRETRO
 static bool crosshairP1FileSelected(bool cancelled, std::string path)
 {
 	if (!cancelled)
@@ -900,6 +901,8 @@ static bool crosshairP2FileSelected(bool cancelled, std::string path)
 	}
 	return true;
 }
+
+#endif
 
 static void gamepadPngFileSelected(bool cancelled, std::string path)
 {
