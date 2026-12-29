@@ -43,4 +43,6 @@ target_sources(${PROJECT_NAME} PRIVATE
         systemsp.h
         systemsp.cpp
         hopper.h
-        hopper.cpp)
+        hopper.cpp
+        lightgun_outputs.cpp
+        lightgun_outputs.h)
