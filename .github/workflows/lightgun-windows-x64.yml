@@ -12,6 +12,9 @@ permissions:
 jobs:
   build-windows-x64:
     runs-on: windows-2022
+    defaults:
+      run:
+        shell: msys2 {0}
     steps:
       - name: Checkout sources and submodules
         uses: actions/checkout@v7
@@ -19,37 +22,13 @@ jobs:
           fetch-depth: 0
           submodules: recursive
 
-      - name: Set up MSVC x64
-        uses: ilammy/msvc-dev-cmd@v1
+      - name: Set up MinGW-w64 x64 build environment
+        uses: msys2/setup-msys2@v2
         with:
-          arch: x64
-
-      - name: Set up D3DX9 headers without overriding modern Windows SDK headers
-        shell: pwsh
-        run: |
-          choco install ninja ccache directx-sdk -y
-          $sdkCandidates = @(
-            "${env:ProgramFiles(x86)}\Microsoft DirectX SDK (June 2010)",
-            "$env:ProgramFiles\Microsoft DirectX SDK (June 2010)"
-          )
-          $sdk = $sdkCandidates | Where-Object { Test-Path (Join-Path $_ "Include\d3dx9shader.h") } | Select-Object -First 1
-          if (-not $sdk) {
-            throw "DirectX SDK June 2010 was installed but d3dx9shader.h was not found."
-          }
-          $d3dxInclude = Join-Path $env:GITHUB_WORKSPACE "build-support\d3dx9-include"
-          New-Item -ItemType Directory -Force -Path $d3dxInclude | Out-Null
-          Get-ChildItem (Join-Path $sdk "Include") -Filter "d3dx9*.h" | Copy-Item -Destination $d3dxInclude -Force
-          if (-not (Test-Path (Join-Path $d3dxInclude "d3dx9shader.h"))) {
-            throw "Failed to stage d3dx9 headers."
-          }
-          $libPath = Join-Path $sdk "Lib\x64"
-          if (-not (Test-Path $libPath)) { throw "DirectX x64 libraries not found: $libPath" }
-          # Append legacy libraries only. Never prepend the June 2010 Include directory:
-          # its old d3d11.h/dxgi.h conflict with the modern Windows 10 SDK.
-          "LIB=$env:LIB;$libPath" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "D3DX9_INCLUDE=$d3dxInclude" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          Write-Host "Staged D3DX9 headers: $d3dxInclude"
-          Write-Host "Using legacy DirectX libraries: $libPath"
+          msystem: MINGW64
+          update: true
+          install: git make
+          pacboy: ccache:p cmake:p libcdio:p lua:p ninja:p toolchain:p
 
       - name: Get Flycast version
         shell: bash
@@ -58,7 +37,7 @@ jobs:
           echo "FLYCAST_VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Configure CMake
-        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=artifact -DUSE_DISCORD=ON -DUSE_HOST_SDL=OFF -DCMAKE_CXX_FLAGS="/I$env:D3DX9_INCLUDE"
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=artifact -DUSE_DISCORD=ON -DUSE_LIBCDIO=ON -DUSE_HOST_SDL=OFF
 
       - name: Compile and install
         run: cmake --build build --config Release --target install --parallel 2
