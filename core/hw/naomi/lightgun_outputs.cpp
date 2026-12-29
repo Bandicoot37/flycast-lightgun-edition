@@ -6,6 +6,8 @@
 
 #include "emulator.h"
 #include "hw/sh4/sh4_mem.h"
+#include "naomi_cart.h"
+#include "naomi_roms.h"
 #include "network/output.h"
 #include "stdclass.h"
 
@@ -53,7 +55,11 @@ bool firstUpdate = true;
 
 std::string normalizedGameId()
 {
-	std::string id = settings.content.gameId;
+	std::string id;
+	if (CurrentCartridge != nullptr && CurrentCartridge->game != nullptr && CurrentCartridge->game->name != nullptr)
+		id = CurrentCartridge->game->name;
+	else
+		id = settings.content.gameId;
 	std::transform(id.begin(), id.end(), id.begin(),
 			[](unsigned char c) { return (char)std::tolower(c); });
 	return id;
