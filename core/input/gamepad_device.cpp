@@ -697,7 +697,17 @@ void GamepadDevice::setPerGameMapping(bool enabled)
 {
 	perGameMapping = enabled;
 	if (enabled)
-		input_mapper = std::make_shared<InputMapping>(*input_mapper);
+	{
+		// Clone the current global mapping and write it immediately.
+		// Merely toggling the flag does not mark the mapping dirty, so without
+		// this save no per-game file/folder exists until the user edits a control.
+		if (input_mapper != nullptr)
+		{
+			input_mapper = std::make_shared<InputMapping>(*input_mapper);
+			input_mapper->set_dirty();
+			save_mapping();
+		}
+	}
 	else
 	{
 		auto deleteMapping = [this](bool instance, int system) {
