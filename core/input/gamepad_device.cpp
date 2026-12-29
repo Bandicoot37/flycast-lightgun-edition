@@ -695,6 +695,8 @@ void GamepadDevice::save_mapping(int system /* = settings.platform.system */)
 
 void GamepadDevice::setPerGameMapping(bool enabled)
 {
+	INFO_LOG(INPUT, "Per-game mapping toggle: enabled=%d gameId='%s' device='%s'",
+			enabled ? 1 : 0, settings.content.gameId.c_str(), getRawName().c_str());
 	perGameMapping = enabled;
 	if (enabled)
 	{
@@ -705,6 +707,8 @@ void GamepadDevice::setPerGameMapping(bool enabled)
 		{
 			input_mapper = std::make_shared<InputMapping>(*input_mapper);
 			input_mapper->set_dirty();
+			const std::string target = make_mapping_filename(instanceMapping, settings.platform.system, perGameMapping);
+			INFO_LOG(INPUT, "Creating per-game controller mapping: '%s'", target.c_str());
 			save_mapping();
 		}
 	}
