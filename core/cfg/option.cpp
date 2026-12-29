@@ -104,6 +104,12 @@ std::array<Option<int>, 4> CrosshairColor {
 	Option<int>("rend.CrossHairColor4"),
 };
 Option<int> CrosshairSize("rend.CrosshairSize", 40);
+#ifndef LIBRETRO
+std::array<OptionString, 2> CrosshairImage {
+	OptionString("rend.CrosshairImage1"),
+	OptionString("rend.CrosshairImage2"),
+};
+#endif
 Option<int> SkipFrame("ta.skip");
 Option<int> MaxThreads("pvr.MaxThreads", 3);
 Option<int> AutoSkipFrame("pvr.AutoSkipFrame", 0);
