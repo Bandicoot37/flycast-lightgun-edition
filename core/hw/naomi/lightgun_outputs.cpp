@@ -193,6 +193,71 @@ void updateMok()
 	firstUpdate = false;
 }
 
+
+void emitHotd2Player(int player, const PlayerState& state)
+{
+	const char *prefix = player == 0 ? "P1_" : "P2_";
+	char name[32];
+	auto send = [&](const char *suffix, u32 value) {
+		std::snprintf(name, sizeof(name), "%s%s", prefix, suffix);
+		emit(name, value);
+	};
+	send("Ammo", state.ammo);
+	send("Clip", state.clip);
+	send("Life", state.life);
+	send("Damaged", state.damaged);
+	send("LmpStart", state.startLamp);
+	send("CtmRecoil", state.customRecoil);
+}
+
+void updateHotd2(u32 dataPointerOffset)
+{
+	// HOTD2 keeps a pointer to the player data structure in Naomi RAM.
+	const u32 player1Offset = (read32(dataPointerOffset) & 0x01FFFFFF) + 0x04;
+	const u32 player2Offset = player1Offset + 0x100;
+	const u32 playerOffsets[2] = { player1Offset, player2Offset };
+	PlayerState next[2] {};
+
+	for (int p = 0; p < 2; ++p)
+	{
+		const u32 data = playerOffsets[p];
+		if (read8(data) == 5) // In game
+		{
+			next[p].life = read8(data + 0x0C);
+			next[p].ammo = read8(data + 0x20);
+			next[p].clip = next[p].ammo > 0 ? 1 : 0;
+			next[p].damaged = next[p].life < players[p].life && players[p].life > 0 ? 1 : 0;
+			if (next[p].ammo < players[p].ammo)
+				next[p].customRecoilFrames = 3;
+		}
+
+		if (next[p].customRecoilFrames == 0 && players[p].customRecoilFrames > 0)
+			next[p].customRecoilFrames = players[p].customRecoilFrames - 1;
+		next[p].customRecoil = next[p].customRecoilFrames > 0 ? 1 : 0;
+		next[p].customRecoilFrames = std::max(0, next[p].customRecoilFrames);
+		next[p].startLamp = (read8(data + 0xFB) >> 6) & 1;
+	}
+
+	const u32 nextCredits = read8(player1Offset + 0x75C);
+	if (firstUpdate || nextCredits != credits)
+		emit("Credits", nextCredits);
+
+	for (int p = 0; p < 2; ++p)
+	{
+		const PlayerState& old = players[p];
+		const PlayerState& cur = next[p];
+		if (firstUpdate || old.ammo != cur.ammo || old.life != cur.life
+				|| old.clip != cur.clip || old.damaged != cur.damaged
+				|| old.startLamp != cur.startLamp || old.customRecoil != cur.customRecoil)
+			emitHotd2Player(p, cur);
+	}
+
+	players[0] = next[0];
+	players[1] = next[1];
+	credits = nextCredits;
+	firstUpdate = false;
+}
+
 }
 
 void reset()
@@ -220,9 +285,25 @@ void update(Event, void *)
 {
 	if (!settings.platform.isNaomi())
 		return;
-	if (normalizedGameId() == "mok")
+	const std::string gameId = normalizedGameId();
+	if (gameId == "mok")
 	{
 		updateMok();
+		return;
+	}
+	if (gameId == "hotd2")
+	{
+		updateHotd2(0x00096FA0);
+		return;
+	}
+	if (gameId == "hotd2o")
+	{
+		updateHotd2(0x00096F58);
+		return;
+	}
+	if (gameId == "hotd2p")
+	{
+		updateHotd2(0x00082D00);
 		return;
 	}
 	const Variant *variant = findVariant();
