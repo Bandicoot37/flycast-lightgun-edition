@@ -98,6 +98,7 @@ void D3DOverlay::draw(u32 width, u32 height, bool vmu, bool crosshair)
 			u64 revision = 0;
 			const u32 *texData = getCrosshairTextureData();
 			IDirect3DTexture9 *texture = xhairTexture;
+#ifndef LIBRETRO
 			if (i < 2)
 			{
 				texData = getCrosshairTextureData(i, imageWidth, imageHeight, revision, custom);
@@ -129,6 +130,7 @@ void D3DOverlay::draw(u32 width, u32 height, bool vmu, bool crosshair)
 				if (custom && customXhairTextures[i])
 					texture = customXhairTextures[i];
 			}
+#endif
 			if (!texture)
 			{
 				texData = getCrosshairTextureData();
