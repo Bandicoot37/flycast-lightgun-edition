@@ -32,6 +32,7 @@ void MetalOverlay::Init(MetalQuadPipeline *pipeline)
 	drawer = std::make_unique<MetalQuadDrawer>();
 	drawer->Init(pipeline);
 	vmuLastChanged.fill({});
+	customXhairRevisions.fill(0);
 }
 
 void MetalOverlay::Term()
