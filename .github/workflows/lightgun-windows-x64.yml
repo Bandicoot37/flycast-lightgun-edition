@@ -30,6 +30,14 @@ jobs:
           install: git make
           pacboy: ccache:p cmake:p ninja:p toolchain:p
 
+      - name: Provide legacy MinGW tool paths required by Breakpad
+        run: |
+          mkdir -p /mingw64/bin
+          ln -sf /ucrt64/bin/ar.exe /mingw64/bin/ar
+          ln -sf /ucrt64/bin/windres.exe /mingw64/bin/windres
+          test -x /mingw64/bin/ar
+          test -x /mingw64/bin/windres
+
       - name: Get Flycast version
         shell: bash
         run: |
