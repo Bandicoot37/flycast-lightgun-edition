@@ -9,6 +9,8 @@ on:
 jobs:
   build:
     name: ${{ matrix.config.name }}
+    # Keep this development branch focused on the requested Windows x64 build.
+    if: github.ref_name != 'bandicoot/lightgun-outputs-integration' || matrix.config.name == 'x86_64-pc-windows-msvc'
     runs-on: ${{ matrix.config.os }}
     continue-on-error: true
 
