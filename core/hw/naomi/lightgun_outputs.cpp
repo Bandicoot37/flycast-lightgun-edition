@@ -94,6 +94,15 @@ u16 read16(u32 offset)
 	return value;
 }
 
+float readFloat(u32 offset)
+{
+	float value = 0.0f;
+	u8 *p = ramAt(offset, sizeof(value));
+	if (p != nullptr)
+		std::memcpy(&value, p, sizeof(value));
+	return value;
+}
+
 u32 read32(u32 offset)
 {
 	u32 value = 0;
@@ -258,6 +267,166 @@ void updateHotd2(u32 dataPointerOffset)
 	firstUpdate = false;
 }
 
+
+void emitStandardPlayer(int player, const PlayerState& state)
+{
+	emitPlayer(player, state);
+}
+
+void updateConfmiss()
+{
+	const u32 player1 = read32(0x0002FBAC) & 0x01FFFFFF;
+	const u32 player2 = player1 + 0x40;
+	const u32 ammoBase = read32(0x0002AA50) & 0x01FFFFFF;
+	const u32 p1Ammo = ammoBase - 0x14;
+	const u32 p2Ammo = ammoBase + 0x100;
+	const u32 creditsOffset = read32(0x0002F88C) & 0x01FFFFFF;
+	const u32 statuses[2] = { read8(player1), read8(player2) };
+	const u32 playerOffsets[2] = { player1, player2 };
+	const u32 ammoOffsets[2] = { p1Ammo, p2Ammo };
+	PlayerState next[2] {};
+	for (int p = 0; p < 2; ++p)
+	{
+		if (statuses[p] == 0 || statuses[p] == 1)
+		{
+			next[p].life = read8(playerOffsets[p] + 0x14);
+			next[p].ammo = read8(ammoOffsets[p]);
+			next[p].clip = next[p].ammo > 0 ? 1 : 0;
+			next[p].damaged = next[p].life < players[p].life && players[p].life > 0 ? 1 : 0;
+			if (next[p].ammo < players[p].ammo)
+				next[p].customRecoilFrames = 3;
+		}
+		if (next[p].customRecoilFrames == 0 && players[p].customRecoilFrames > 0)
+			next[p].customRecoilFrames = players[p].customRecoilFrames - 1;
+		next[p].customRecoil = next[p].customRecoilFrames > 0 ? 1 : 0;
+		next[p].customRecoilFrames = std::max(0, next[p].customRecoilFrames);
+	}
+	const u8 startBits = read8(0x00152AEA);
+	next[0].startLamp = (startBits >> 7) & 1;
+	next[1].startLamp = (startBits >> 4) & 1;
+	const u32 nextCredits = read8(creditsOffset);
+	if (firstUpdate || nextCredits != credits)
+		emit("Credits", nextCredits);
+	for (int p = 0; p < 2; ++p)
+	{
+		const PlayerState& old = players[p];
+		const PlayerState& cur = next[p];
+		if (firstUpdate || old.ammo != cur.ammo || old.life != cur.life
+				|| old.clip != cur.clip || old.damaged != cur.damaged
+				|| old.startLamp != cur.startLamp || old.customRecoil != cur.customRecoil)
+			emitStandardPlayer(p, cur);
+	}
+	players[0] = next[0];
+	players[1] = next[1];
+	credits = nextCredits;
+	firstUpdate = false;
+}
+
+void updateDeathCrimson(bool original)
+{
+	const u32 inGameOffset = original ? 0x000982B8 : 0x00096680;
+	const u32 p1AmmoOffset = original ? 0x0018E395 : 0x0018BFC9;
+	const u32 creditsOffset = original ? 0x0009917C : 0x000974A8;
+	const u32 p2AmmoOffset = p1AmmoOffset + 0x3C;
+	const bool gameplay = read8(inGameOffset) == 1;
+	const u32 ammoOffsets[2] = { p1AmmoOffset, p2AmmoOffset };
+	const u32 creditsLifeOffsets[2] = { creditsOffset + 0x04, creditsOffset + 0x08 };
+	PlayerState next[2] {};
+	for (int p = 0; p < 2; ++p)
+	{
+		if (read8(ammoOffsets[p] + 0x0C) == 1 && gameplay)
+		{
+			next[p].life = (u32)std::max(0.0f, readFloat(creditsLifeOffsets[p]) * 100.0f);
+			next[p].ammo = read8(ammoOffsets[p]);
+			next[p].clip = next[p].ammo > 0 ? 1 : 0;
+			next[p].damaged = next[p].life < players[p].life && players[p].life > 0 ? 1 : 0;
+			if (next[p].ammo < players[p].ammo)
+				next[p].customRecoilFrames = 3;
+		}
+		if (next[p].customRecoilFrames == 0 && players[p].customRecoilFrames > 0)
+			next[p].customRecoilFrames = players[p].customRecoilFrames - 1;
+		next[p].customRecoil = next[p].customRecoilFrames > 0 ? 1 : 0;
+		next[p].customRecoilFrames = std::max(0, next[p].customRecoilFrames);
+	}
+	if (original)
+	{
+		next[0].startLamp = read8(0x00098258);
+		next[1].startLamp = read8(0x0009825C);
+	}
+	else
+	{
+		const u8 startBits = read8(0x001C8D16);
+		next[0].startLamp = (startBits >> 7) & 1;
+		next[1].startLamp = (startBits >> 4) & 1;
+	}
+	const u32 nextCredits = read8(creditsOffset);
+	if (firstUpdate || nextCredits != credits)
+		emit("Credits", nextCredits);
+	for (int p = 0; p < 2; ++p)
+	{
+		const PlayerState& old = players[p];
+		const PlayerState& cur = next[p];
+		if (firstUpdate || old.ammo != cur.ammo || old.life != cur.life
+				|| old.clip != cur.clip || old.damaged != cur.damaged
+				|| old.startLamp != cur.startLamp || old.customRecoil != cur.customRecoil)
+			emitStandardPlayer(p, cur);
+	}
+	players[0] = next[0];
+	players[1] = next[1];
+	credits = nextCredits;
+	firstUpdate = false;
+}
+
+void updateLupinSho()
+{
+	PlayerState next[2] {};
+	if (readFloat(0x00A4C780) == 1.0f)
+	{
+		const float active[2] = { readFloat(0x00A4C760), readFloat(0x00A4C764) };
+		const u32 lifeOffsets[2] = { 0x00A4C8B0, 0x00A4C8B4 };
+		const u32 ammoOffsets[2] = { 0x00A4C830, 0x00A4C834 };
+		for (int p = 0; p < 2; ++p)
+		{
+			if (active[p] == 1.0f)
+			{
+				next[p].life = (u32)std::max(0.0f, readFloat(lifeOffsets[p]));
+				next[p].ammo = (u32)std::max(0.0f, readFloat(ammoOffsets[p]));
+				next[p].clip = next[p].ammo > 0 ? 1 : 0;
+				next[p].damaged = next[p].life < players[p].life && players[p].life > 0 ? 1 : 0;
+				if (next[p].ammo < players[p].ammo)
+					next[p].customRecoilFrames = 3;
+			}
+		}
+	}
+	for (int p = 0; p < 2; ++p)
+	{
+		if (next[p].customRecoilFrames == 0 && players[p].customRecoilFrames > 0)
+			next[p].customRecoilFrames = players[p].customRecoilFrames - 1;
+		next[p].customRecoil = next[p].customRecoilFrames > 0 ? 1 : 0;
+		next[p].customRecoilFrames = std::max(0, next[p].customRecoilFrames);
+	}
+	const u8 startBits = read8(0x00B77C16);
+	next[0].startLamp = (startBits >> 7) & 1;
+	next[1].startLamp = (startBits >> 4) & 1;
+	const u32 nextCredits = read8(0x00B69FF8);
+	if (firstUpdate || nextCredits != credits)
+		emit("Credits", nextCredits);
+	for (int p = 0; p < 2; ++p)
+	{
+		const PlayerState& old = players[p];
+		const PlayerState& cur = next[p];
+		if (firstUpdate || old.ammo != cur.ammo || old.life != cur.life
+				|| old.clip != cur.clip || old.damaged != cur.damaged
+				|| old.startLamp != cur.startLamp || old.customRecoil != cur.customRecoil)
+			emitStandardPlayer(p, cur);
+	}
+	players[0] = next[0];
+	players[1] = next[1];
+	credits = nextCredits;
+	firstUpdate = false;
+}
+
+
 }
 
 void reset()
@@ -304,6 +473,26 @@ void update(Event, void *)
 	if (gameId == "hotd2p")
 	{
 		updateHotd2(0x00082D00);
+		return;
+	}
+	if (gameId == "confmiss")
+	{
+		updateConfmiss();
+		return;
+	}
+	if (gameId == "deathcox")
+	{
+		updateDeathCrimson(true);
+		return;
+	}
+	if (gameId == "deathcoxo")
+	{
+		updateDeathCrimson(false);
+		return;
+	}
+	if (gameId == "lupinsho")
+	{
+		updateLupinSho();
 		return;
 	}
 	const Variant *variant = findVariant();
