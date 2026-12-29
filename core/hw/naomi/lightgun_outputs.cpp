@@ -94,6 +94,15 @@ u16 read16(u32 offset)
 	return value;
 }
 
+u32 read32(u32 offset)
+{
+	u32 value = 0;
+	u8 *p = ramAt(offset, sizeof(value));
+	if (p != nullptr)
+		std::memcpy(&value, p, sizeof(value));
+	return value;
+}
+
 void emit(const char *name, u32 value)
 {
 	networkOutput.output(name, value);
@@ -115,6 +124,75 @@ void emitPlayer(int player, const PlayerState& state)
 	send("GunRecoil", state.gunRecoil);
 	send("CtmRecoil", state.customRecoil);
 }
+
+void emitMokPlayer(int player, const PlayerState& state)
+{
+	const char *prefix = player == 0 ? "P1_" : "P2_";
+	char name[32];
+	auto send = [&](const char *suffix, u32 value) {
+		std::snprintf(name, sizeof(name), "%s%s", prefix, suffix);
+		emit(name, value);
+	};
+	send("Ammo", state.ammo);
+	send("Clip", state.clip);
+	send("Life", state.life);
+	send("Damaged", state.damaged);
+	send("LmpStart", state.startLamp);
+	send("CtmRecoil", state.customRecoil);
+}
+
+void updateMok()
+{
+	// MOK stores a pointer to the player-1 structure in Naomi RAM.
+	// DemulShooter masks this pointer to the 25-bit Naomi RAM window.
+	const u32 player1Offset = read32(0x00023464) & 0x01FFFFFF;
+	const u32 player2Offset = player1Offset + 0x64;
+	PlayerState next[2] {};
+	const u8 status[2] = {
+		read8(player1Offset + 0x48),
+		read8(player2Offset + 0x48)
+	};
+
+	for (int p = 0; p < 2; ++p)
+	{
+		const u32 data = p == 0 ? player1Offset : player2Offset;
+		if (status[p] == 7 || status[p] == 8)
+		{
+			next[p].life = read8(data + 0x5C);
+			next[p].ammo = read8(data + 0x58);
+			next[p].clip = next[p].ammo > 0 ? 1 : 0;
+			next[p].damaged = next[p].life < players[p].life && players[p].life != 0 ? 1 : 0;
+			if (next[p].ammo < players[p].ammo)
+				next[p].customRecoilFrames = 3;
+		}
+		if (next[p].customRecoilFrames == 0 && players[p].customRecoilFrames > 0)
+			next[p].customRecoilFrames = players[p].customRecoilFrames - 1;
+		next[p].customRecoil = next[p].customRecoilFrames > 0 ? 1 : 0;
+		next[p].customRecoilFrames = std::max(0, next[p].customRecoilFrames);
+	}
+
+	const u8 startBits = read8(0x000EC396);
+	next[0].startLamp = (startBits >> 7) & 1;
+	next[1].startLamp = (startBits >> 4) & 1;
+	const u32 nextCredits = read8(player1Offset + 0x7C);
+
+	if (firstUpdate || nextCredits != credits)
+		emit("Credits", nextCredits);
+	for (int p = 0; p < 2; ++p)
+	{
+		const PlayerState& old = players[p];
+		const PlayerState& cur = next[p];
+		if (firstUpdate || old.ammo != cur.ammo || old.life != cur.life
+				|| old.clip != cur.clip || old.damaged != cur.damaged
+				|| old.startLamp != cur.startLamp || old.customRecoil != cur.customRecoil)
+			emitMokPlayer(p, cur);
+	}
+	players[0] = next[0];
+	players[1] = next[1];
+	credits = nextCredits;
+	firstUpdate = false;
+}
+
 }
 
 void reset()
@@ -142,6 +220,11 @@ void update(Event, void *)
 {
 	if (!settings.platform.isNaomi())
 		return;
+	if (normalizedGameId() == "mok")
+	{
+		updateMok();
+		return;
+	}
 	const Variant *variant = findVariant();
 	if (variant == nullptr)
 		return;
