@@ -157,6 +157,8 @@ void DX11Overlay::draw(u32 width, u32 height, bool vmu, bool crosshair)
 			if (i < 2)
 			{
 				const u32 *texData = getCrosshairTextureData(i, imageWidth, imageHeight, revision, custom);
+				if (!custom)
+					continue;
 				if (customXhairRevisions[i] != revision)
 				{
 					customXhairTextureViews[i].reset();
