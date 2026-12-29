@@ -153,6 +153,7 @@ void DX11Overlay::draw(u32 width, u32 height, bool vmu, bool crosshair)
 			int imageWidth = 16, imageHeight = 16;
 			bool custom = false;
 			u64 revision = 0;
+#ifndef LIBRETRO
 			if (i < 2)
 			{
 				const u32 *texData = getCrosshairTextureData(i, imageWidth, imageHeight, revision, custom);
@@ -186,6 +187,7 @@ void DX11Overlay::draw(u32 width, u32 height, bool vmu, bool crosshair)
 				if (custom && customXhairTextureViews[i])
 					textureView = customXhairTextureViews[i];
 			}
+#endif
 			if (!textureView)
 			{
 				const u32* texData = getCrosshairTextureData();
