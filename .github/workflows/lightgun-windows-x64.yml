@@ -24,7 +24,7 @@ jobs:
         with:
           arch: x64
 
-      - name: Set up build tools and legacy DirectX SDK
+      - name: Set up D3DX9 headers without overriding modern Windows SDK headers
         shell: pwsh
         run: |
           choco install ninja ccache directx-sdk -y
@@ -34,19 +34,22 @@ jobs:
           )
           $sdk = $sdkCandidates | Where-Object { Test-Path (Join-Path $_ "Include\d3dx9shader.h") } | Select-Object -First 1
           if (-not $sdk) {
-            $header = Get-ChildItem "${env:ProgramFiles(x86)}" -Filter d3dx9shader.h -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($header) { $sdk = Split-Path (Split-Path $header.FullName -Parent) -Parent }
+            throw "DirectX SDK June 2010 was installed but d3dx9shader.h was not found."
           }
-          if (-not $sdk -or -not (Test-Path (Join-Path $sdk "Include\d3dx9shader.h"))) {
-            throw "DirectX SDK June 2010 installed but d3dx9shader.h was not found."
+          $d3dxInclude = Join-Path $env:GITHUB_WORKSPACE "build-support\d3dx9-include"
+          New-Item -ItemType Directory -Force -Path $d3dxInclude | Out-Null
+          Get-ChildItem (Join-Path $sdk "Include") -Filter "d3dx9*.h" | Copy-Item -Destination $d3dxInclude -Force
+          if (-not (Test-Path (Join-Path $d3dxInclude "d3dx9shader.h"))) {
+            throw "Failed to stage d3dx9 headers."
           }
-          $includePath = Join-Path $sdk "Include"
           $libPath = Join-Path $sdk "Lib\x64"
           if (-not (Test-Path $libPath)) { throw "DirectX x64 libraries not found: $libPath" }
-          "DXSDK_DIR=$sdk\" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "INCLUDE=$includePath;$env:INCLUDE" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "LIB=$libPath;$env:LIB" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          Write-Host "Using DirectX SDK: $sdk"
+          # Append legacy libraries only. Never prepend the June 2010 Include directory:
+          # its old d3d11.h/dxgi.h conflict with the modern Windows 10 SDK.
+          "LIB=$env:LIB;$libPath" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "D3DX9_INCLUDE=$d3dxInclude" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Staged D3DX9 headers: $d3dxInclude"
+          Write-Host "Using legacy DirectX libraries: $libPath"
 
       - name: Get Flycast version
         shell: bash
@@ -55,7 +58,7 @@ jobs:
           echo "FLYCAST_VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Configure CMake
-        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=artifact -DUSE_DISCORD=ON -DUSE_HOST_SDL=OFF
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=artifact -DUSE_DISCORD=ON -DUSE_HOST_SDL=OFF -DCMAKE_CXX_FLAGS="/I$env:D3DX9_INCLUDE"
 
       - name: Compile and install
         run: cmake --build build --config Release --target install --parallel 2
