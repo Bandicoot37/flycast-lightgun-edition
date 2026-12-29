@@ -4,9 +4,6 @@ on:
   push:
     branches:
       - bandicoot/lightgun-outputs-integration
-  pull_request:
-    branches:
-      - master
   workflow_dispatch:
 
 permissions:
@@ -14,7 +11,6 @@ permissions:
 
 jobs:
   build-windows-x64:
-    if: github.event_name != 'pull_request' || github.head_ref == 'bandicoot/lightgun-outputs-integration'
     runs-on: windows-2022
     steps:
       - name: Checkout sources and submodules
@@ -23,8 +19,29 @@ jobs:
           fetch-depth: 0
           submodules: recursive
 
-      - name: Set up build tools
-        run: choco install ninja ccache directx-sdk -y
+      - name: Set up build tools and legacy DirectX SDK
+        shell: pwsh
+        run: |
+          choco install ninja ccache directx-sdk -y
+          $sdkCandidates = @(
+            "${env:ProgramFiles(x86)}\Microsoft DirectX SDK (June 2010)",
+            "$env:ProgramFiles\Microsoft DirectX SDK (June 2010)"
+          )
+          $sdk = $sdkCandidates | Where-Object { Test-Path (Join-Path $_ "Include\d3dx9shader.h") } | Select-Object -First 1
+          if (-not $sdk) {
+            $header = Get-ChildItem "${env:ProgramFiles(x86)}" -Filter d3dx9shader.h -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($header) { $sdk = Split-Path (Split-Path $header.FullName -Parent) -Parent }
+          }
+          if (-not $sdk -or -not (Test-Path (Join-Path $sdk "Include\d3dx9shader.h"))) {
+            throw "DirectX SDK June 2010 installed but d3dx9shader.h was not found."
+          }
+          $includePath = Join-Path $sdk "Include"
+          $libPath = Join-Path $sdk "Lib\x64"
+          if (-not (Test-Path $libPath)) { throw "DirectX x64 libraries not found: $libPath" }
+          "DXSDK_DIR=$sdk\" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "INCLUDE=$includePath;$env:INCLUDE" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "LIB=$libPath;$env:LIB" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Using DirectX SDK: $sdk"
 
       - name: Set up MSVC x64
         uses: ilammy/msvc-dev-cmd@v1
