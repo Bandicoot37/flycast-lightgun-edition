@@ -881,6 +881,26 @@ static void controller_mapping_popup(const std::shared_ptr<GamepadDevice>& gamep
 	}
 }
 
+static bool crosshairP1FileSelected(bool cancelled, std::string path)
+{
+	if (!cancelled)
+	{
+		config::CrosshairImage[0] = path;
+		config::CrosshairImage[0].save();
+	}
+	return true;
+}
+
+static bool crosshairP2FileSelected(bool cancelled, std::string path)
+{
+	if (!cancelled)
+	{
+		config::CrosshairImage[1] = path;
+		config::CrosshairImage[1].save();
+	}
+	return true;
+}
+
 static void gamepadPngFileSelected(bool cancelled, std::string path)
 {
 	if (!cancelled)
@@ -1229,6 +1249,32 @@ void gui_settings_controls(std::array<bool, 4>& mapleDevicesChanges, std::array<
 		{
 			DisabledScope scope(!is_there_any_xhair);
 			OptionSlider(T("Crosshair Size"), config::CrosshairSize, 10, 100);
+#ifndef LIBRETRO
+			ImGui::TextUnformatted(T("Custom Crosshair PNG"));
+			ImGui::Text(T("Player 1: %s"), config::CrosshairImage[0].get().empty()
+					? T("Default") : get_file_basename(config::CrosshairImage[0].get()).c_str());
+			if (ImGui::Button(T("Choose P1 PNG...")))
+				ImGui::OpenPopup(T("Select Player 1 Crosshair PNG"));
+			ImGui::SameLine();
+			if (ImGui::Button(T("Default##P1 Crosshair")))
+			{
+				config::CrosshairImage[0] = "";
+				config::CrosshairImage[0].save();
+			}
+			select_file_popup(T("Select Player 1 Crosshair PNG"), &crosshairP1FileSelected, true, "png");
+
+			ImGui::Text(T("Player 2: %s"), config::CrosshairImage[1].get().empty()
+					? T("Default") : get_file_basename(config::CrosshairImage[1].get()).c_str());
+			if (ImGui::Button(T("Choose P2 PNG...")))
+				ImGui::OpenPopup(T("Select Player 2 Crosshair PNG"));
+			ImGui::SameLine();
+			if (ImGui::Button(T("Default##P2 Crosshair")))
+			{
+				config::CrosshairImage[1] = "";
+				config::CrosshairImage[1].save();
+			}
+			select_file_popup(T("Select Player 2 Crosshair PNG"), &crosshairP2FileSelected, true, "png");
+#endif
 		}
     }
 }
