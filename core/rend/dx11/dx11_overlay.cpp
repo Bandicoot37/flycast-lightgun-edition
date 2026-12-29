@@ -148,7 +148,45 @@ void DX11Overlay::draw(u32 width, u32 height, bool vmu, bool crosshair)
 		{
 			if (!crosshairNeeded(i))
 				continue;
-			if (!xhairTexture)
+
+			ID3D11ShaderResourceView *textureView = xhairTextureView;
+			int imageWidth = 16, imageHeight = 16;
+			bool custom = false;
+			u64 revision = 0;
+			if (i < 2)
+			{
+				const u32 *texData = getCrosshairTextureData(i, imageWidth, imageHeight, revision, custom);
+				if (customXhairRevisions[i] != revision)
+				{
+					customXhairTextureViews[i].reset();
+					customXhairTextures[i].reset();
+					customXhairRevisions[i] = revision;
+				}
+				if (custom && !customXhairTextures[i])
+				{
+					D3D11_TEXTURE2D_DESC desc{};
+					desc.Width = imageWidth;
+					desc.Height = imageHeight;
+					desc.ArraySize = 1;
+					desc.SampleDesc.Count = 1;
+					desc.Usage = D3D11_USAGE_DEFAULT;
+					desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+					desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+					desc.MipLevels = 1;
+					if (SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &customXhairTextures[i].get())))
+					{
+						D3D11_SHADER_RESOURCE_VIEW_DESC viewDesc{};
+						viewDesc.Format = desc.Format;
+						viewDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+						viewDesc.Texture2D.MipLevels = desc.MipLevels;
+						device->CreateShaderResourceView(customXhairTextures[i], &viewDesc, &customXhairTextureViews[i].get());
+						deviceContext->UpdateSubresource(customXhairTextures[i], 0, nullptr, texData, imageWidth * 4, imageWidth * imageHeight * 4);
+					}
+				}
+				if (custom && customXhairTextureViews[i])
+					textureView = customXhairTextureViews[i];
+			}
+			if (!textureView)
 			{
 				const u32* texData = getCrosshairTextureData();
 				D3D11_TEXTURE2D_DESC desc{};
@@ -160,7 +198,6 @@ void DX11Overlay::draw(u32 width, u32 height, bool vmu, bool crosshair)
 				desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
 				desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
 				desc.MipLevels = 1;
-
 				if (SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &xhairTexture.get())))
 				{
 					D3D11_SHADER_RESOURCE_VIEW_DESC viewDesc{};
@@ -168,9 +205,9 @@ void DX11Overlay::draw(u32 width, u32 height, bool vmu, bool crosshair)
 					viewDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
 					viewDesc.Texture2D.MipLevels = desc.MipLevels;
 					device->CreateShaderResourceView(xhairTexture, &viewDesc, &xhairTextureView.get());
-
 					deviceContext->UpdateSubresource(xhairTexture, 0, nullptr, texData, 16 * 4, 16 * 4 * 16);
 				}
+				textureView = xhairTextureView;
 			}
 
 			auto [x, y] = getCrosshairPosition(i);
@@ -179,8 +216,17 @@ void DX11Overlay::draw(u32 width, u32 height, bool vmu, bool crosshair)
 			float halfHeight = lightgun_crosshair_size / 2.f * config::RenderResolution / 480.f;
 			x /= config::ScreenStretching / 100.f;
 #else
-			float halfWidth = config::CrosshairSize * settings.display.uiScale / 2.f;
-			float halfHeight = halfWidth;
+			float drawWidth = config::CrosshairSize * settings.display.uiScale;
+			float drawHeight = drawWidth;
+			if (i < 2 && custom)
+			{
+				if (imageWidth > imageHeight)
+					drawHeight *= (float)imageHeight / imageWidth;
+				else
+					drawWidth *= (float)imageWidth / imageHeight;
+			}
+			float halfWidth = drawWidth / 2.f;
+			float halfHeight = drawHeight / 2.f;
 #endif
 			D3D11_VIEWPORT vp{};
 			vp.TopLeftX = x - halfWidth;
@@ -191,15 +237,15 @@ void DX11Overlay::draw(u32 width, u32 height, bool vmu, bool crosshair)
 			vp.MaxDepth = 1.f;
 			deviceContext->RSSetViewports(1, &vp);
 
-			const float colors[4] = {
-					(config::CrosshairColor[i] & 0xff) / 255.f,
-					((config::CrosshairColor[i] >> 8) & 0xff) / 255.f,
-					((config::CrosshairColor[i] >> 16) & 0xff) / 255.f,
-					((config::CrosshairColor[i] >> 24) & 0xff) / 255.f
-			};
-			// Colour only: video routing sends the back buffer, whose alpha must stay opaque
+			float colors[4] = { 1.f, 1.f, 1.f, 1.f };
+			if (!custom)
+			{
+				colors[0] = (config::CrosshairColor[i] & 0xff) / 255.f;
+				colors[1] = ((config::CrosshairColor[i] >> 8) & 0xff) / 255.f;
+				colors[2] = ((config::CrosshairColor[i] >> 16) & 0xff) / 255.f;
+				colors[3] = ((config::CrosshairColor[i] >> 24) & 0xff) / 255.f;
+			}
 			deviceContext->OMSetBlendState(blendStates.getState(true, 4, 5, false, false), nullptr, 0xffffffff);
-			quad.draw(xhairTextureView, samplers->getSampler(false), colors);
+			quad.draw(textureView, samplers->getSampler(false), colors);
 		}
-	}
-}
+	}}
