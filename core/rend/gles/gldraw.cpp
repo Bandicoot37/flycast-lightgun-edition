@@ -917,6 +917,10 @@ bool OpenGLRenderer::GetLastFrame(std::vector<u8>& data, int& width, int& height
 
 static GLuint vmuTextureId[8] {};
 static GLuint lightgunTextureId {};
+#ifndef LIBRETRO
+static GLuint customLightgunTextureId[2] {};
+static u64 customLightgunTextureRevision[2] {};
+#endif
 static u64 vmuLastUpdated[8] {};
 
 static void updateVmuTexture(int vmuIndex)
@@ -1043,6 +1047,38 @@ static void drawGunCrosshair(u8 port, int width, int height)
 #endif
 
 	updateLightGunTexture();
+	GLuint textureId = lightgunTextureId;
+	bool custom = false;
+#ifndef LIBRETRO
+	if (port < 2)
+	{
+		int imageWidth = 16, imageHeight = 16;
+		u64 revision = 0;
+		const u32 *imageData = getCrosshairTextureData(port, imageWidth, imageHeight, revision, custom);
+		if (custom)
+		{
+			if (customLightgunTextureId[port] == 0)
+			{
+				customLightgunTextureId[port] = glcache.GenTexture();
+				glcache.BindTexture(GL_TEXTURE_2D, customLightgunTextureId[port]);
+				glcache.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+				glcache.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+			}
+			if (customLightgunTextureRevision[port] != revision)
+			{
+				glcache.BindTexture(GL_TEXTURE_2D, customLightgunTextureId[port]);
+				glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, imageWidth, imageHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, imageData);
+				customLightgunTextureRevision[port] = revision;
+			}
+			textureId = customLightgunTextureId[port];
+			float size = config::CrosshairSize * settings.display.uiScale;
+			if (imageWidth > imageHeight)
+				halfHeight = size * (float)imageHeight / imageWidth / 2.f;
+			else
+				halfWidth = size * (float)imageWidth / imageHeight / 2.f;
+		}
+	}
+#endif
 
 	float x1 = (x + halfWidth) * 2 / width - 1;
 	float y1 = -(y + halfHeight) * 2 / height + 1;
@@ -1062,7 +1098,13 @@ static void drawGunCrosshair(u8 port, int width, int height)
 	};
 	glcache.Enable(GL_BLEND);
 	glcache.BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-	gl.quadDrawer->draw(lightgunTextureId, false, false, vertices, color);
+	if (custom)
+	{
+		const float white[4] = { 1.f, 1.f, 1.f, 1.f };
+		gl.quadDrawer->draw(textureId, false, false, vertices, white);
+	}
+	else
+		gl.quadDrawer->draw(textureId, false, false, vertices, color);
 }
 
 void drawVmusAndCrosshairs(int width, int height)
@@ -1096,4 +1138,9 @@ void termVmuLightgun()
 	memset(vmuTextureId, 0, sizeof(vmuTextureId));
 	glcache.DeleteTextures(1, &lightgunTextureId);
 	lightgunTextureId = 0;
+#ifndef LIBRETRO
+	glcache.DeleteTextures(2, customLightgunTextureId);
+	memset(customLightgunTextureId, 0, sizeof(customLightgunTextureId));
+	memset(customLightgunTextureRevision, 0, sizeof(customLightgunTextureRevision));
+#endif
 }
