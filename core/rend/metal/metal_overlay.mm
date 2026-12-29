@@ -149,6 +149,8 @@ void MetalOverlay::Draw(id<MTLRenderCommandEncoder> commandEncoder, u32 width, u
 			if (i < 2)
 			{
 				texData = getCrosshairTextureData((int)i, imageWidth, imageHeight, revision, custom);
+				if (!custom)
+					continue;
 				if (customXhairRevisions[i] != revision)
 				{
 					customXhairTextures[i].reset();
