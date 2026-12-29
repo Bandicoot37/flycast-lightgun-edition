@@ -114,7 +114,14 @@ void D3DOverlay::draw(u32 width, u32 height, bool vmu, bool crosshair)
 						if (SUCCEEDED(customXhairTextures[i]->LockRect(0, &rect, nullptr, 0)))
 						{
 							for (int y = 0; y < imageHeight; y++)
-								memcpy((u8 *)rect.pBits + y * rect.Pitch, texData + y * imageWidth, imageWidth * sizeof(u32));
+							{
+								u32 *dst = (u32 *)((u8 *)rect.pBits + y * rect.Pitch);
+								for (int x = 0; x < imageWidth; x++)
+								{
+									const u32 pixel = texData[y * imageWidth + x];
+									dst[x] = (pixel & 0xFF00FF00) | ((pixel >> 16) & 0xFF) | ((pixel & 0xFF) << 16);
+								}
+							}
 							customXhairTextures[i]->UnlockRect(0);
 						}
 					}
