@@ -1,0 +1,194 @@
+/*
+ * Flycast Lightgun Edition - native Naomi lightgun outputs.
+ * Initial port of DemulShooter's Ninja Assault output decoder.
+ */
+#include "lightgun_outputs.h"
+
+#include "emulator.h"
+#include "hw/sh4/sh4_mem.h"
+#include "network/output.h"
+#include "stdclass.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cstring>
+#include <string>
+
+namespace lightgun_outputs
+{
+namespace
+{
+struct Variant
+{
+	const char *name;
+	u32 outputOffset;
+	u32 creditsOffset;
+	u32 playerDataOffset;
+};
+
+constexpr Variant variants[] = {
+	{ "ninjaslt",  0x0022C42D, 0x00480D0C, 0x003D9CB0 },
+	{ "ninjaslta", 0x0022C4AD, 0x00480D8C, 0x003D9D30 },
+	{ "ninjasltj", 0x0022C3F1, 0x00480CD4, 0x003D9C78 },
+	{ "ninjasltu", 0x0022C4AD, 0x00480D8C, 0x003D9D30 },
+};
+
+struct PlayerState
+{
+	u32 ammo = 0;
+	u32 life = 0;
+	u32 clip = 0;
+	u32 damaged = 0;
+	u32 startLamp = 0;
+	u32 gunRecoil = 0;
+	u32 customRecoil = 0;
+	int customRecoilFrames = 0;
+};
+
+PlayerState players[2];
+u32 credits = 0;
+bool firstUpdate = true;
+
+std::string normalizedGameId()
+{
+	std::string id = settings.content.gameId;
+	std::transform(id.begin(), id.end(), id.begin(),
+			[](unsigned char c) { return (char)std::tolower(c); });
+	return id;
+}
+
+const Variant *findVariant()
+{
+	const std::string id = normalizedGameId();
+	for (const Variant& variant : variants)
+		if (id == variant.name)
+			return &variant;
+	return nullptr;
+}
+
+u8 *ramAt(u32 offset, u32 size)
+{
+	// Naomi SH-4 area-3 RAM is mirrored at 0x0C000000.
+	return GetMemPtr(0x0C000000 | offset, size);
+}
+
+u8 read8(u32 offset)
+{
+	u8 *p = ramAt(offset, 1);
+	return p != nullptr ? *p : 0;
+}
+
+u16 read16(u32 offset)
+{
+	u16 value = 0;
+	u8 *p = ramAt(offset, sizeof(value));
+	if (p != nullptr)
+		std::memcpy(&value, p, sizeof(value));
+	return value;
+}
+
+void emit(const char *name, u32 value)
+{
+	networkOutput.output(name, value);
+}
+
+void emitPlayer(int player, const PlayerState& state)
+{
+	const char *prefix = player == 0 ? "P1_" : "P2_";
+	char name[32];
+	auto send = [&](const char *suffix, u32 value) {
+		std::snprintf(name, sizeof(name), "%s%s", prefix, suffix);
+		emit(name, value);
+	};
+	send("Ammo", state.ammo);
+	send("Clip", state.clip);
+	send("Life", state.life);
+	send("Damaged", state.damaged);
+	send("LmpStart", state.startLamp);
+	send("GunRecoil", state.gunRecoil);
+	send("CtmRecoil", state.customRecoil);
+}
+}
+
+void reset()
+{
+	EventManager::unlisten(Event::VBlank, update, nullptr);
+	players[0] = {};
+	players[1] = {};
+	credits = 0;
+	firstUpdate = true;
+	if (settings.platform.isNaomi())
+		EventManager::listen(Event::VBlank, update, nullptr);
+}
+
+void term()
+{
+	EventManager::unlisten(Event::VBlank, update, nullptr);
+	players[0] = {};
+	players[1] = {};
+	firstUpdate = true;
+}
+
+void update(Event, void *)
+{
+	if (!settings.platform.isNaomi())
+		return;
+	const Variant *variant = findVariant();
+	if (variant == nullptr)
+		return;
+
+	PlayerState next[2] {};
+	const u32 playerData = variant->playerDataOffset;
+	const bool gameplay = read8(playerData + 0x1A) == 1;
+	if (gameplay)
+	{
+		for (int p = 0; p < 2; ++p)
+		{
+			const u32 base = playerData + (p == 0 ? 0 : 0x02);
+			next[p].life = read16(playerData + 0x54 + (u32)p * 2);
+			const u32 damage = read8(playerData + 0xBC + (u32)p * 2);
+			next[p].damaged = damage != 0 && players[p].damaged == 0 ? 1 : 0;
+			if (next[p].life > 0)
+			{
+				next[p].ammo = read16(playerData + 0x62 + (u32)p * 2);
+				next[p].clip = next[p].ammo > 0 ? 1 : 0;
+				if (next[p].ammo < players[p].ammo)
+					next[p].customRecoilFrames = 3;
+			}
+			(void)base;
+		}
+	}
+
+	const u8 outputBits = read8(variant->outputOffset);
+	next[0].startLamp = (outputBits >> 6) & 1;
+	next[1].startLamp = (outputBits >> 4) & 1;
+	next[0].gunRecoil = (outputBits >> 7) & 1;
+	next[1].gunRecoil = (outputBits >> 5) & 1;
+
+	for (int p = 0; p < 2; ++p)
+	{
+		if (next[p].customRecoilFrames == 0 && players[p].customRecoilFrames > 0)
+			next[p].customRecoilFrames = players[p].customRecoilFrames - 1;
+		next[p].customRecoil = next[p].customRecoilFrames > 0 ? 1 : 0;
+		next[p].customRecoilFrames = std::max(0, next[p].customRecoilFrames);
+	}
+
+	const u32 nextCredits = read8(variant->creditsOffset);
+	if (firstUpdate || nextCredits != credits)
+		emit("Credits", nextCredits);
+	for (int p = 0; p < 2; ++p)
+	{
+		const PlayerState& old = players[p];
+		const PlayerState& cur = next[p];
+		if (firstUpdate || old.ammo != cur.ammo || old.life != cur.life
+				|| old.clip != cur.clip || old.damaged != cur.damaged
+				|| old.startLamp != cur.startLamp || old.gunRecoil != cur.gunRecoil
+				|| old.customRecoil != cur.customRecoil)
+			emitPlayer(p, cur);
+	}
+	players[0] = next[0];
+	players[1] = next[1];
+	credits = nextCredits;
+	firstUpdate = false;
+}
+}
