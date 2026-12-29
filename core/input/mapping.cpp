@@ -969,11 +969,12 @@ bool InputMapping::save(const std::string& name)
 		make_directory(base);
 		path = get_writable_config_path(std::string("mappings/") + name);
 	}
+	INFO_LOG(INPUT, "Saving controller mapping '%s' to '%s'", name.c_str(), path.c_str());
 	make_mapping_parent_directories(path);
 	hostfs::File *fp = hostfs::storage().openFile(path.c_str(), "w");
 	if (fp == NULL)
 	{
-		WARN_LOG(INPUT, "Cannot save controller mappings into %s", path.c_str());
+		WARN_LOG(INPUT, "Cannot save controller mappings into '%s' (errno %d)", path.c_str(), errno);
 		return false;
 	}
 	IniFile mf;
@@ -1069,6 +1070,7 @@ bool InputMapping::save(const std::string& name)
 	mf.save(fp);
 	dirty = false;
 	delete fp;
+	INFO_LOG(INPUT, "Controller mapping saved successfully: '%s'", path.c_str());
 
 	return true;
 }
