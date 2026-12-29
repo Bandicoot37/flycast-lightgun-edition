@@ -51,6 +51,9 @@ PlayerState players[2];
 u32 credits = 0;
 u8 lastDamage[2] {};
 bool firstUpdate = true;
+// Naomi VBlank is approximately 60 Hz: wait 600 frames (~10 seconds) before reading Lupin's outputs.
+constexpr u32 LUPIN_STARTUP_DELAY_FRAMES = 600;
+u32 lupinStartupFrames = 0;
 
 std::string normalizedGameId()
 {
@@ -379,6 +382,13 @@ void updateDeathCrimson(bool original)
 
 void updateLupinSho()
 {
+	if (lupinStartupFrames < LUPIN_STARTUP_DELAY_FRAMES)
+	{
+		++lupinStartupFrames;
+		if (lupinStartupFrames < LUPIN_STARTUP_DELAY_FRAMES)
+			return;
+	}
+
 	PlayerState next[2] {};
 	if (readFloat(0x00A4C780) == 1.0f)
 	{
@@ -437,6 +447,7 @@ void reset()
 	credits = 0;
 	lastDamage[0] = lastDamage[1] = 0;
 	firstUpdate = true;
+	lupinStartupFrames = 0;
 	if (settings.platform.isNaomi())
 		EventManager::listen(Event::VBlank, update, nullptr);
 }
@@ -448,6 +459,7 @@ void term()
 	players[1] = {};
 	lastDamage[0] = lastDamage[1] = 0;
 	firstUpdate = true;
+	lupinStartupFrames = 0;
 }
 
 void update(Event, void *)
