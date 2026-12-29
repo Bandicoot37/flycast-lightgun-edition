@@ -36,6 +36,7 @@ public:
 		this->samplers = samplers;
 		quad.init(device, deviceContext, shaders);
 		vmuLastChanged.fill({});
+		customXhairRevisions.fill(0);
 	}
 
 	void term()
