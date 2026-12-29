@@ -925,6 +925,24 @@ static const char *getKeyName(DreamcastKey key)
 	return nullptr;
 }
 
+static void make_mapping_parent_directories(const std::string& filePath)
+{
+	std::string parent = hostfs::storage().getParentPath(filePath);
+	if (parent.empty())
+		return;
+
+	// make_directory creates one level only, so create each parent in order.
+	for (size_t i = 0; i < parent.size(); ++i)
+	{
+		if (parent[i] != '/' && parent[i] != '\\\\')
+			continue;
+		if (i == 0 || (i == 2 && parent.size() > 1 && parent[1] == ':'))
+			continue;
+		make_directory(parent.substr(0, i));
+	}
+	make_directory(parent);
+}
+
 bool InputMapping::save(const std::string& name)
 {
 	if (!dirty)
@@ -944,6 +962,7 @@ bool InputMapping::save(const std::string& name)
 		make_directory(base);
 		path = get_writable_config_path(std::string("mappings/") + name);
 	}
+	make_mapping_parent_directories(path);
 	hostfs::File *fp = hostfs::storage().openFile(path.c_str(), "w");
 	if (fp == NULL)
 	{
