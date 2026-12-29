@@ -29,6 +29,7 @@ public:
 	void init(const ComPtr<IDirect3DDevice9>& device) {
 		this->device = device;
 		vmuLastChanged.fill({});
+		customXhairRevisions.fill(0);
 	}
 
 	void term() {
