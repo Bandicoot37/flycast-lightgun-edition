@@ -47,6 +47,7 @@ struct PlayerState
 
 PlayerState players[2];
 u32 credits = 0;
+u8 lastDamage[2] {};
 bool firstUpdate = true;
 
 std::string normalizedGameId()
@@ -116,6 +117,7 @@ void reset()
 	players[0] = {};
 	players[1] = {};
 	credits = 0;
+	lastDamage[0] = lastDamage[1] = 0;
 	firstUpdate = true;
 	if (settings.platform.isNaomi())
 		EventManager::listen(Event::VBlank, update, nullptr);
@@ -126,6 +128,7 @@ void term()
 	EventManager::unlisten(Event::VBlank, update, nullptr);
 	players[0] = {};
 	players[1] = {};
+	lastDamage[0] = lastDamage[1] = 0;
 	firstUpdate = true;
 }
 
@@ -144,10 +147,10 @@ void update(Event, void *)
 	{
 		for (int p = 0; p < 2; ++p)
 		{
-			const u32 base = playerData + (p == 0 ? 0 : 0x02);
 			next[p].life = read16(playerData + 0x54 + (u32)p * 2);
-			const u32 damage = read8(playerData + 0xBC + (u32)p * 2);
-			next[p].damaged = damage != 0 && players[p].damaged == 0 ? 1 : 0;
+			const u8 damage = read8(playerData + 0xBC + (u32)p * 2);
+			next[p].damaged = damage != 0 && lastDamage[p] == 0 ? 1 : 0;
+			lastDamage[p] = damage;
 			if (next[p].life > 0)
 			{
 				next[p].ammo = read16(playerData + 0x62 + (u32)p * 2);
@@ -155,7 +158,6 @@ void update(Event, void *)
 				if (next[p].ammo < players[p].ammo)
 					next[p].customRecoilFrames = 3;
 			}
-			(void)base;
 		}
 	}
 
