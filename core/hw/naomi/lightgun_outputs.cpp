@@ -9,7 +9,6 @@
 #include "naomi_cart.h"
 #include "naomi_roms.h"
 #include "network/output.h"
-#include "stdclass.h"
 
 #include <algorithm>
 #include <cctype>
