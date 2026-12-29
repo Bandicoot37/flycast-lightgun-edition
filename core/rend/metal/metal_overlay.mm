@@ -145,6 +145,7 @@ void MetalOverlay::Draw(id<MTLRenderCommandEncoder> commandEncoder, u32 width, u
 			const u32 *texData = getCrosshairTextureData();
 			MetalTexture *texture = xhairTexture.get();
 #ifndef LIBRETRO
+#ifndef LIBRETRO
 			if (i < 2)
 			{
 				texData = getCrosshairTextureData((int)i, imageWidth, imageHeight, revision, custom);
