@@ -477,6 +477,9 @@ extern Option<bool> DelayFrameSwapping;	// Delay swapping frame until FB_R_SOF m
 extern Option<bool> WidescreenGameHacks;
 extern std::array<Option<int>, 4> CrosshairColor;
 extern Option<int> CrosshairSize;
+#ifndef LIBRETRO
+extern std::array<OptionString, 2> CrosshairImage;
+#endif
 extern Option<int> SkipFrame;
 extern Option<int> MaxThreads;
 extern Option<int> AutoSkipFrame;		// 0: none, 1: some, 2: more
