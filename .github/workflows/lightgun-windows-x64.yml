@@ -19,6 +19,11 @@ jobs:
           fetch-depth: 0
           submodules: recursive
 
+      - name: Set up MSVC x64
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
       - name: Set up build tools and legacy DirectX SDK
         shell: pwsh
         run: |
@@ -42,11 +47,6 @@ jobs:
           "INCLUDE=$includePath;$env:INCLUDE" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "LIB=$libPath;$env:LIB" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Write-Host "Using DirectX SDK: $sdk"
-
-      - name: Set up MSVC x64
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
 
       - name: Get Flycast version
         shell: bash
