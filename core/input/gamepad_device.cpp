@@ -655,26 +655,19 @@ bool GamepadDevice::find_mapping(int system /* = settings.platform.system */)
 			{
 				if (cloneMapping)
 					input_mapper = std::make_shared<InputMapping>(*input_mapper);
-				// Even when the first mapping comes from the global default, edits
-				// for a running game must be saved into that game's private folder.
-				perGameMapping = !settings.content.gameId.empty();
+				perGameMapping = perGame;
 				rumblePower = input_mapper->rumblePower;
 				return true;
 			}
 			if (!perGame)
 				break;
 			perGame = false;
-			// Clone the shared mapping before it becomes this game's editable profile.
-			cloneMapping = true;
 		}
 		if (system == DC_PLATFORM_DREAMCAST)
 			break;
 		system = DC_PLATFORM_DREAMCAST;
 		cloneMapping = true;
 	}
-	// A game with no existing profile still starts from the default mapping,
-	// but the first edit is saved as a per-game mapping.
-	perGameMapping = !settings.content.gameId.empty();
 	return false;
 }
 
