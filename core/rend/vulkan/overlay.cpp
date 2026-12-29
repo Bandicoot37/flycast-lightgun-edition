@@ -53,6 +53,8 @@ void VulkanOverlay::Term()
 	for (auto& tex : vmuTextures)
 		tex.reset();
 	xhairTexture.reset();
+	for (auto& tex : customXhairTextures)
+		tex.reset();
 }
 
 std::unique_ptr<Texture> VulkanOverlay::createTexture(vk::CommandBuffer commandBuffer, int width, int height, const u8 *data)
@@ -94,10 +96,31 @@ void VulkanOverlay::Prepare(vk::CommandBuffer cmdBuffer, bool vmu, bool crosshai
 			this->vmuLastChanged[i] = ::vmuLastChanged[i];
 		}
 	}
-	if (crosshair && !xhairTexture)
+	if (crosshair)
 	{
-		const u32* texData = getCrosshairTextureData();
-		xhairTexture = createTexture(cmdBuffer, 16, 16, (u8*)texData);
+		if (!xhairTexture)
+		{
+			const u32* texData = getCrosshairTextureData();
+			xhairTexture = createTexture(cmdBuffer, 16, 16, (const u8*)texData);
+		}
+#ifndef LIBRETRO
+		for (int player = 0; player < 2; player++)
+		{
+			int imageWidth = 16, imageHeight = 16;
+			bool custom = false;
+			u64 revision = 0;
+			const u32 *texData = getCrosshairTextureData(player, imageWidth, imageHeight, revision, custom);
+			if (customXhairRevisions[player] != revision)
+			{
+				if (customXhairTextures[player])
+					customXhairTextures[player]->deferDeleteResource(VulkanContext::Instance());
+				customXhairTextures[player].reset();
+				customXhairRevisions[player] = revision;
+			}
+			if (custom && !customXhairTextures[player])
+				customXhairTextures[player] = createTexture(cmdBuffer, imageWidth, imageHeight, (const u8*)texData);
+		}
+#endif
 	}
 }
 
@@ -215,12 +238,22 @@ void VulkanOverlay::Draw(vk::CommandBuffer commandBuffer, vk::Extent2D viewport,
 	if (crosshair)
 	{
 		pipeline->BindPipeline(commandBuffer);
-		bool imageViewBound = false;
 		for (size_t i = 0; i < config::CrosshairColor.size(); i++)
 		{
 			if (!crosshairNeeded(i))
 				continue;
-
+			bool custom = false;
+			int imageWidth = 16, imageHeight = 16;
+			u64 revision = 0;
+			const Texture *texture = xhairTexture.get();
+#ifndef LIBRETRO
+			if (i < 2)
+			{
+				getCrosshairTextureData((int)i, imageWidth, imageHeight, revision, custom);
+				if (custom && customXhairTextures[i])
+					texture = customXhairTextures[i].get();
+			}
+#endif
 			auto [x, y] = getCrosshairPosition(i);
 #ifdef LIBRETRO
 			float w = lightgun_crosshair_size * scaling / config::ScreenStretching * 100.f;
@@ -228,7 +261,14 @@ void VulkanOverlay::Draw(vk::CommandBuffer commandBuffer, vk::Extent2D viewport,
 			x /= config::ScreenStretching / 100.f;
 #else
 			float w = config::CrosshairSize * scaling;
-			float h = config::CrosshairSize * scaling;
+			float h = w;
+			if (custom)
+			{
+				if (imageWidth > imageHeight)
+					h *= (float)imageHeight / imageWidth;
+				else
+					w *= (float)imageWidth / imageHeight;
+			}
 #endif
 			x -= w / 2;
 			y -= h / 2;
@@ -236,15 +276,15 @@ void VulkanOverlay::Draw(vk::CommandBuffer commandBuffer, vk::Extent2D viewport,
 			commandBuffer.setViewport(0, viewport);
 			commandBuffer.setScissor(0, vk::Rect2D(vk::Offset2D(std::max(0.f, x), std::max(0.f, y)),
 					vk::Extent2D(w, h)));
-			u32 color = config::CrosshairColor[i];
-			float xhairColor[4] {
-				(color & 0xff) / 255.f,
-				((color >> 8) & 0xff) / 255.f,
-				((color >> 16) & 0xff) / 255.f,
-				((color >> 24) & 0xff) / 255.f
-			};
-			xhairDrawer->Draw(commandBuffer, !imageViewBound ? xhairTexture->GetImageView() : vk::ImageView(), vtx, true, xhairColor);
-			imageViewBound = true;
+			float xhairColor[4] { 1.f, 1.f, 1.f, 1.f };
+			if (!custom)
+			{
+				u32 color = config::CrosshairColor[i];
+				xhairColor[0] = (color & 0xff) / 255.f;
+				xhairColor[1] = ((color >> 8) & 0xff) / 255.f;
+				xhairColor[2] = ((color >> 16) & 0xff) / 255.f;
+				xhairColor[3] = ((color >> 24) & 0xff) / 255.f;
+			}
+			xhairDrawer->Draw(commandBuffer, texture->GetImageView(), vtx, true, xhairColor);
 		}
-	}
-}
+	}}
