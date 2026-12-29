@@ -251,6 +251,8 @@ void VulkanOverlay::Draw(vk::CommandBuffer commandBuffer, vk::Extent2D viewport,
 			if (i < 2)
 			{
 				getCrosshairTextureData((int)i, imageWidth, imageHeight, revision, custom);
+				if (!custom)
+					continue;
 				if (custom && customXhairTextures[i])
 					texture = customXhairTextures[i].get();
 			}
