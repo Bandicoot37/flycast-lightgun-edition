@@ -102,8 +102,6 @@ void D3DOverlay::draw(u32 width, u32 height, bool vmu, bool crosshair)
 			if (i < 2)
 			{
 				texData = getCrosshairTextureData(i, imageWidth, imageHeight, revision, custom);
-				if (!custom)
-					continue;
 				if (customXhairRevisions[i] != revision)
 				{
 					customXhairTextures[i].reset();
