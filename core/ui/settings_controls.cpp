@@ -1255,11 +1255,11 @@ void gui_settings_controls(std::array<bool, 4>& mapleDevicesChanges, std::array<
 #ifndef LIBRETRO
 			ImGui::TextUnformatted(T("Custom Crosshair PNG"));
 			ImGui::TextWrapped(T("Player 1 (J1): %s"), config::CrosshairImage[0].get().empty()
-					? T("None selected") : config::CrosshairImage[0].get().c_str());
+					? T("Default") : config::CrosshairImage[0].get().c_str());
 			if (ImGui::Button(T("Choose P1 PNG...")))
 				ImGui::OpenPopup(T("Select Player 1 Crosshair PNG"));
 			ImGui::SameLine();
-			if (ImGui::Button(T("Remove##P1 Crosshair")))
+			if (ImGui::Button(T("Default##P1 Crosshair")))
 			{
 				config::CrosshairImage[0] = "";
 				config::CrosshairImage[0].save();
@@ -1267,11 +1267,11 @@ void gui_settings_controls(std::array<bool, 4>& mapleDevicesChanges, std::array<
 			select_file_popup(T("Select Player 1 Crosshair PNG"), &crosshairP1FileSelected, true, "png");
 
 			ImGui::TextWrapped(T("Player 2 (J2): %s"), config::CrosshairImage[1].get().empty()
-					? T("None selected") : config::CrosshairImage[1].get().c_str());
+					? T("Default") : config::CrosshairImage[1].get().c_str());
 			if (ImGui::Button(T("Choose P2 PNG...")))
 				ImGui::OpenPopup(T("Select Player 2 Crosshair PNG"));
 			ImGui::SameLine();
-			if (ImGui::Button(T("Remove##P2 Crosshair")))
+			if (ImGui::Button(T("Default##P2 Crosshair")))
 			{
 				config::CrosshairImage[1] = "";
 				config::CrosshairImage[1].save();
