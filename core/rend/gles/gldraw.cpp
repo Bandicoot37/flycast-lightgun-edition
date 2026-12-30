@@ -1055,8 +1055,6 @@ static void drawGunCrosshair(u8 port, int width, int height)
 		int imageWidth = 16, imageHeight = 16;
 		u64 revision = 0;
 		const u32 *imageData = getCrosshairTextureData(port, imageWidth, imageHeight, revision, custom);
-		if (!custom)
-			return;
 		if (custom)
 		{
 			if (customLightgunTextureId[port] == 0)
