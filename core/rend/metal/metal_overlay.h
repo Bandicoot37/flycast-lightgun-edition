@@ -45,6 +45,8 @@ private:
 	std::array<std::unique_ptr<MetalTexture>, 8> vmuTextures;
 	std::array<u64, 8> vmuLastChanged {};
 	std::unique_ptr<MetalTexture> xhairTexture;
+	std::array<std::unique_ptr<MetalTexture>, 2> customXhairTextures;
+	std::array<u64, 2> customXhairRevisions {};
 	std::unique_ptr<MetalQuadDrawer> drawer;
 	MetalQuadPipeline *pipeline = nullptr;
 };

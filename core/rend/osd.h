@@ -33,6 +33,9 @@ u64 getVmuScreen(int vmu_id, u32 *dst);
 
 // Crosshair
 const u32 *getCrosshairTextureData();
+#ifndef LIBRETRO
+const u32 *getCrosshairTextureData(int playerNum, int& width, int& height, u64& revision, bool& custom);
+#endif
 std::pair<float, float> getCrosshairPosition(int playerNum);
 
 static inline bool crosshairNeeded(int port)

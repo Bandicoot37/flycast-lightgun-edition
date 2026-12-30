@@ -93,36 +93,75 @@ void D3DOverlay::draw(u32 width, u32 height, bool vmu, bool crosshair)
 		{
 			if (!crosshairNeeded(i))
 				continue;
-
-			if (!xhairTexture)
+			int imageWidth = 16, imageHeight = 16;
+			bool custom = false;
+			u64 revision = 0;
+			const u32 *texData = getCrosshairTextureData();
+			IDirect3DTexture9 *texture = xhairTexture;
+#ifndef LIBRETRO
+			if (i < 2)
 			{
-				const u32* texData = getCrosshairTextureData();
+				texData = getCrosshairTextureData(i, imageWidth, imageHeight, revision, custom);
+				if (customXhairRevisions[i] != revision)
+				{
+					customXhairTextures[i].reset();
+					customXhairRevisions[i] = revision;
+				}
+				if (custom && !customXhairTextures[i])
+				{
+					if (SUCCEEDED(device->CreateTexture(imageWidth, imageHeight, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &customXhairTextures[i].get(), 0)))
+					{
+						D3DLOCKED_RECT rect;
+						if (SUCCEEDED(customXhairTextures[i]->LockRect(0, &rect, nullptr, 0)))
+						{
+							for (int y = 0; y < imageHeight; y++)
+							{
+								u32 *dst = (u32 *)((u8 *)rect.pBits + y * rect.Pitch);
+								for (int x = 0; x < imageWidth; x++)
+								{
+									const u32 pixel = texData[y * imageWidth + x];
+									dst[x] = (pixel & 0xFF00FF00) | ((pixel >> 16) & 0xFF) | ((pixel & 0xFF) << 16);
+								}
+							}
+							customXhairTextures[i]->UnlockRect(0);
+						}
+					}
+				}
+				if (custom && customXhairTextures[i])
+					texture = customXhairTextures[i];
+			}
+#endif
+			if (!texture)
+			{
+				texData = getCrosshairTextureData();
 				device->CreateTexture(16, 16, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &xhairTexture.get(), 0);
 				D3DLOCKED_RECT rect;
-				if (SUCCEEDED(xhairTexture->LockRect(0, &rect, nullptr, 0)))
+				if (xhairTexture && SUCCEEDED(xhairTexture->LockRect(0, &rect, nullptr, 0)))
 				{
-					if (rect.Pitch == 16 * sizeof(u32))
-						memcpy(rect.pBits, texData, 16 * 16 * sizeof(u32));
-					else
-					{
-						u8 *dst = (u8 *) rect.pBits;
-						for (int y = 0; y < 16; y++)
-							memcpy(dst + y * rect.Pitch, texData + y * 16, 16 * sizeof(u32));
-					}
+					for (int y = 0; y < 16; y++)
+						memcpy((u8 *)rect.pBits + y * rect.Pitch, texData + y * 16, 16 * sizeof(u32));
 					xhairTexture->UnlockRect(0);
 				}
+				texture = xhairTexture;
 			}
-			device->SetTexture(0, xhairTexture);
+			device->SetTexture(0, texture);
 			auto [x, y] = getCrosshairPosition(i);
-			float halfWidth = config::CrosshairSize * settings.display.uiScale / 2.f;
-			RECT rect { (long) (x - halfWidth), (long) (y - halfWidth), (long) (x + halfWidth), (long) (y + halfWidth) };
-			D3DCOLOR color = (config::CrosshairColor[i] & 0xFF00FF00)
+			float drawWidth = config::CrosshairSize * settings.display.uiScale;
+			float drawHeight = drawWidth;
+			if (custom)
+			{
+				if (imageWidth > imageHeight)
+					drawHeight *= (float)imageHeight / imageWidth;
+				else
+					drawWidth *= (float)imageWidth / imageHeight;
+			}
+			RECT rect { (long)(x - drawWidth / 2), (long)(y - drawHeight / 2), (long)(x + drawWidth / 2), (long)(y + drawHeight / 2) };
+			D3DCOLOR color = custom ? 0xFFFFFFFF : ((config::CrosshairColor[i] & 0xFF00FF00)
 					| ((config::CrosshairColor[i] >> 16) & 0xFF)
-					| ((config::CrosshairColor[i] & 0xFF) << 16);
+					| ((config::CrosshairColor[i] & 0xFF) << 16));
 			drawQuad(rect, color);
 		}
-	}
-}
+	}}
 
 void D3DOverlay::setupRenderState(u32 displayWidth, u32 displayHeight)
 {

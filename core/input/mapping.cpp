@@ -925,6 +925,31 @@ static const char *getKeyName(DreamcastKey key)
 	return nullptr;
 }
 
+static void make_mapping_parent_directories(const std::string& filePath)
+{
+	// Do not use Storage::getParentPath() here: the standard Windows storage
+	// backend returns an empty string when the parent directory does not yet
+	// exist. That made creation of the very first per-game folder impossible.
+	const size_t lastSlash = filePath.find_last_of("/\\\\");
+	if (lastSlash == std::string::npos)
+		return;
+	const std::string parent = filePath.substr(0, lastSlash);
+	if (parent.empty())
+		return;
+
+	// make_directory creates one level only, so create each parent in order.
+	for (size_t i = 0; i < parent.size(); ++i)
+	{
+		if (parent[i] != '/' && parent[i] != 92)
+			continue;
+		// Preserve the Windows drive root (for example C:\\).
+		if (i == 0 || (i == 2 && parent.size() > 1 && parent[1] == ':'))
+			continue;
+		make_directory(parent.substr(0, i));
+	}
+	make_directory(parent);
+}
+
 bool InputMapping::save(const std::string& name)
 {
 	if (!dirty)
@@ -944,10 +969,12 @@ bool InputMapping::save(const std::string& name)
 		make_directory(base);
 		path = get_writable_config_path(std::string("mappings/") + name);
 	}
+	INFO_LOG(INPUT, "Saving controller mapping '%s' to '%s'", name.c_str(), path.c_str());
+	make_mapping_parent_directories(path);
 	hostfs::File *fp = hostfs::storage().openFile(path.c_str(), "w");
 	if (fp == NULL)
 	{
-		WARN_LOG(INPUT, "Cannot save controller mappings into %s", path.c_str());
+		WARN_LOG(INPUT, "Cannot save controller mappings into '%s' (errno %d)", path.c_str(), errno);
 		return false;
 	}
 	IniFile mf;
@@ -1043,6 +1070,7 @@ bool InputMapping::save(const std::string& name)
 	mf.save(fp);
 	dirty = false;
 	delete fp;
+	INFO_LOG(INPUT, "Controller mapping saved successfully: '%s'", path.c_str());
 
 	return true;
 }

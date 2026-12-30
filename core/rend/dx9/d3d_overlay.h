@@ -29,6 +29,7 @@ public:
 	void init(const ComPtr<IDirect3DDevice9>& device) {
 		this->device = device;
 		vmuLastChanged.fill({});
+		customXhairRevisions.fill(0);
 	}
 
 	void term() {
@@ -36,6 +37,8 @@ public:
 		xhairTexture.reset();
 		for (auto& vmu : vmuTextures)
 			vmu.reset();
+		for (auto& tex : customXhairTextures)
+			tex.reset();
 	}
 
 	void draw(u32 width, u32 height, bool vmu, bool crosshair);
@@ -52,6 +55,8 @@ private:
 
 	ComPtr<IDirect3DDevice9> device;
 	ComPtr<IDirect3DTexture9> xhairTexture;
+	std::array<ComPtr<IDirect3DTexture9>, 2> customXhairTextures;
+	std::array<u64, 2> customXhairRevisions {};
 	std::array<ComPtr<IDirect3DTexture9>, 8> vmuTextures;
 	std::array<u64, 8> vmuLastChanged {};
 };

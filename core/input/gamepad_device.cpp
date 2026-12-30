@@ -609,6 +609,21 @@ std::string GamepadDevice::make_mapping_filename(bool instance, int system, bool
 	std::replace(mapping_file.begin(), mapping_file.end(), '>', '-');
 	mapping_file += ".cfg";
 
+	// Keep every game's controller mapping in its own directory.
+	if (perGame && !settings.content.gameId.empty())
+	{
+		std::string gameFolder = settings.content.gameId;
+		std::replace(gameFolder.begin(), gameFolder.end(), '/', '-');
+		std::replace(gameFolder.begin(), gameFolder.end(), '\\', '-');
+		std::replace(gameFolder.begin(), gameFolder.end(), ':', '-');
+		std::replace(gameFolder.begin(), gameFolder.end(), '?', '-');
+		std::replace(gameFolder.begin(), gameFolder.end(), '*', '-');
+		std::replace(gameFolder.begin(), gameFolder.end(), '|', '-');
+		std::replace(gameFolder.begin(), gameFolder.end(), '"', '-');
+		std::replace(gameFolder.begin(), gameFolder.end(), '<', '-');
+		std::replace(gameFolder.begin(), gameFolder.end(), '>', '-');
+		return "Games/" + gameFolder + "/" + mapping_file;
+	}
 	return mapping_file;
 }
 
@@ -680,9 +695,23 @@ void GamepadDevice::save_mapping(int system /* = settings.platform.system */)
 
 void GamepadDevice::setPerGameMapping(bool enabled)
 {
+	INFO_LOG(INPUT, "Per-game mapping toggle: enabled=%d gameId='%s' device='%s'",
+			enabled ? 1 : 0, settings.content.gameId.c_str(), getRawName().c_str());
 	perGameMapping = enabled;
 	if (enabled)
-		input_mapper = std::make_shared<InputMapping>(*input_mapper);
+	{
+		// Clone the current global mapping and write it immediately.
+		// Merely toggling the flag does not mark the mapping dirty, so without
+		// this save no per-game file/folder exists until the user edits a control.
+		if (input_mapper != nullptr)
+		{
+			input_mapper = std::make_shared<InputMapping>(*input_mapper);
+			input_mapper->set_dirty();
+			const std::string target = make_mapping_filename(instanceMapping, settings.platform.system, perGameMapping);
+			INFO_LOG(INPUT, "Creating per-game controller mapping: '%s'", target.c_str());
+			save_mapping();
+		}
+	}
 	else
 	{
 		auto deleteMapping = [this](bool instance, int system) {

@@ -49,5 +49,7 @@ private:
 	QuadPipeline *pipeline = nullptr;
 
 	std::unique_ptr<Texture> xhairTexture;
+	std::array<std::unique_ptr<Texture>, 2> customXhairTextures;
+	std::array<u64, 2> customXhairRevisions {};
 	std::unique_ptr<QuadDrawer> xhairDrawer;
 };

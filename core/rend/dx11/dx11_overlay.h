@@ -36,6 +36,7 @@ public:
 		this->samplers = samplers;
 		quad.init(device, deviceContext, shaders);
 		vmuLastChanged.fill({});
+		customXhairRevisions.fill(0);
 	}
 
 	void term()
@@ -48,6 +49,10 @@ public:
 			view.reset();
 		for (auto& tex : vmuTextures)
 			tex.reset();
+		for (auto& view : customXhairTextureViews)
+			view.reset();
+		for (auto& tex : customXhairTextures)
+			tex.reset();
 		deviceContext.reset();
 		device.reset();
 	}
@@ -59,6 +64,9 @@ private:
 	ComPtr<ID3D11DeviceContext> deviceContext;
 	ComPtr<ID3D11Texture2D> xhairTexture;
 	ComPtr<ID3D11ShaderResourceView> xhairTextureView;
+	std::array<ComPtr<ID3D11Texture2D>, 2> customXhairTextures;
+	std::array<ComPtr<ID3D11ShaderResourceView>, 2> customXhairTextureViews;
+	std::array<u64, 2> customXhairRevisions {};
 	std::array<ComPtr<ID3D11Texture2D>, 8> vmuTextures;
 	std::array<ComPtr<ID3D11ShaderResourceView>, 8> vmuTextureViews;
 	std::array<u64, 8> vmuLastChanged {};

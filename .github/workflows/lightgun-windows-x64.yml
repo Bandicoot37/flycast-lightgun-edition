@@ -1,0 +1,67 @@
+name: Flycast Lightgun Edition - Windows x64
+
+on:
+  push:
+    branches:
+      - bandicoot/lightgun-outputs-integration
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows-x64:
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Checkout sources and submodules
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Set up MinGW-w64 x64 build environment
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: git make
+          pacboy: ccache:p cmake:p ninja:p toolchain:p
+
+      - name: Provide legacy MinGW tool paths required by Breakpad
+        run: |
+          mkdir -p /mingw64/bin
+          ln -sf /ucrt64/bin/ar.exe /mingw64/bin/ar
+          ln -sf /ucrt64/bin/windres.exe /mingw64/bin/windres
+          test -x /mingw64/bin/ar
+          test -x /mingw64/bin/windres
+
+      - name: Get Flycast version
+        shell: bash
+        run: |
+          version=$(git describe --tags --always | cut -d- -f1,2)
+          echo "FLYCAST_VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Configure CMake
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=artifact -DUSE_DISCORD=ON -DUSE_HOST_SDL=OFF
+
+      - name: Compile and install
+        run: cmake --build build --config Release --target install --parallel 2
+
+      - name: Package Windows x64 build
+        shell: pwsh
+        run: |
+          if (!(Test-Path "artifact/bin/flycast.exe")) {
+            throw "Build finished but artifact/bin/flycast.exe was not found."
+          }
+          Compress-Archive -Path "artifact/bin/*" -DestinationPath "flycast-lightgun-windows-x64-$env:FLYCAST_VERSION.zip" -Force
+
+      - name: Upload Windows x64 artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: flycast-lightgun-windows-x64
+          path: flycast-lightgun-windows-x64-*.zip
+          if-no-files-found: error
+          retention-days: 14

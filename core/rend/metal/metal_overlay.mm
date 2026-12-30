@@ -32,6 +32,7 @@ void MetalOverlay::Init(MetalQuadPipeline *pipeline)
 	drawer = std::make_unique<MetalQuadDrawer>();
 	drawer->Init(pipeline);
 	vmuLastChanged.fill({});
+	customXhairRevisions.fill(0);
 }
 
 void MetalOverlay::Term()
@@ -41,6 +42,8 @@ void MetalOverlay::Term()
 	for (auto& tex : vmuTextures)
 		tex.reset();
 	xhairTexture.reset();
+	for (auto& tex : customXhairTextures)
+		tex.reset();
 	drawer.reset();
 }
 
@@ -136,22 +139,54 @@ void MetalOverlay::Draw(id<MTLRenderCommandEncoder> commandEncoder, u32 width, u
 		{
 			if (!crosshairNeeded(i))
 				continue;
+			int imageWidth = 16, imageHeight = 16;
+			bool custom = false;
+			u64 revision = 0;
+			const u32 *texData = getCrosshairTextureData();
+			MetalTexture *texture = xhairTexture.get();
+#ifndef LIBRETRO
+#ifndef LIBRETRO
+			if (i < 2)
+			{
+				texData = getCrosshairTextureData((int)i, imageWidth, imageHeight, revision, custom);
+				if (customXhairRevisions[i] != revision)
+				{
+					customXhairTextures[i].reset();
+					customXhairRevisions[i] = revision;
+				}
+				if (custom && !customXhairTextures[i])
+					customXhairTextures[i] = createTexture(imageWidth, imageHeight, (const u8 *)texData);
+				if (custom && customXhairTextures[i])
+					texture = customXhairTextures[i].get();
+			}
+#endif
 			if (xhairTexture == nullptr)
 				xhairTexture = createTexture(16, 16, (const u8 *)getCrosshairTextureData());
+			if (texture == nullptr)
+				texture = xhairTexture.get();
 
 			auto [x, y] = getCrosshairPosition(i);
-			const float w = config::CrosshairSize * scaling;
-			const float h = config::CrosshairSize * scaling;
+			float w = config::CrosshairSize * scaling;
+			float h = w;
+			if (custom)
+			{
+				if (imageWidth > imageHeight)
+					h *= (float)imageHeight / imageWidth;
+				else
+					w *= (float)imageWidth / imageHeight;
+			}
 			x -= w / 2;
 			y -= h / 2;
-			const u32 color = config::CrosshairColor[i];
-			const float xhairColor[4] {
-				(color & 0xff) / 255.f,
-				((color >> 8) & 0xff) / 255.f,
-				((color >> 16) & 0xff) / 255.f,
-				((color >> 24) & 0xff) / 255.f
-			};
-			drawQuad(commandEncoder, width, height, x, y, w, h, xhairTexture->GetTexture(), xhairColor);
+			float xhairColor[4] { 1.f, 1.f, 1.f, 1.f };
+			if (!custom)
+			{
+				const u32 color = config::CrosshairColor[i];
+				xhairColor[0] = (color & 0xff) / 255.f;
+				xhairColor[1] = ((color >> 8) & 0xff) / 255.f;
+				xhairColor[2] = ((color >> 16) & 0xff) / 255.f;
+				xhairColor[3] = ((color >> 24) & 0xff) / 255.f;
+			}
+			drawQuad(commandEncoder, width, height, x, y, w, h, texture->GetTexture(), xhairColor);
 		}
 	}
 	[commandEncoder popDebugGroup];
