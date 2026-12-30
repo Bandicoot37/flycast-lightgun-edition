@@ -149,7 +149,7 @@ void DX11Overlay::draw(u32 width, u32 height, bool vmu, bool crosshair)
 			if (!crosshairNeeded(i))
 				continue;
 
-			ID3D11ShaderResourceView *textureView = xhairTextureView;
+			ComPtr<ID3D11ShaderResourceView> textureView = xhairTextureView;
 			int imageWidth = 16, imageHeight = 16;
 			bool custom = false;
 			u64 revision = 0;
@@ -157,8 +157,6 @@ void DX11Overlay::draw(u32 width, u32 height, bool vmu, bool crosshair)
 			if (i < 2)
 			{
 				const u32 *texData = getCrosshairTextureData(i, imageWidth, imageHeight, revision, custom);
-				if (!custom)
-					continue;
 				if (customXhairRevisions[i] != revision)
 				{
 					customXhairTextureViews[i].reset();
